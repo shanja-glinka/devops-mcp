@@ -1,0 +1,204 @@
+{
+  "checked_on": "2026-09-30",
+  "scope": "Public references and local source modules for this release.",
+  "public": [
+    {
+      "id": "S01",
+      "title": "Google SRE: Alerting on SLOs",
+      "url": "https://sre.google/workbook/alerting-on-slos/",
+      "used_for": "Multi-window burn-rate alerting; 30-day examples, not universal thresholds."
+    },
+    {
+      "id": "S02",
+      "title": "Google SRE: Incident Response",
+      "url": "https://sre.google/workbook/incident-response/",
+      "used_for": "Incident coordination, roles, shared incident record."
+    },
+    {
+      "id": "S03",
+      "title": "Prometheus Alertmanager",
+      "url": "https://prometheus.io/docs/alerting/latest/alertmanager/",
+      "used_for": "Grouping, deduplication, inhibition, notification routing."
+    },
+    {
+      "id": "S04",
+      "title": "kube-prometheus: NodeFilesystemSpaceFillingUp",
+      "url": "https://runbooks.prometheus-operator.dev/runbooks/node/nodefilesystemspacefillingup/",
+      "used_for": "Filesystem-specific diagnostic procedure."
+    },
+    {
+      "id": "S05",
+      "title": "kube-prometheus: KubePodCrashLooping",
+      "url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubepodcrashlooping/",
+      "used_for": "Pod crash investigation; Kubernetes is not implemented in reviewed MCP."
+    },
+    {
+      "id": "S06",
+      "title": "Cloudflare: Gathering information for troubleshooting sites",
+      "url": "https://developers.cloudflare.com/support/troubleshooting/general-troubleshooting/gathering-information-for-troubleshooting-sites/",
+      "used_for": "Origin/edge comparison, curl, network evidence, sensitive diagnostic output; page reports updated 2026-08-12."
+    },
+    {
+      "id": "S07",
+      "title": "Cloudflare: Potential ISP blocking",
+      "url": "https://developers.cloudflare.com/support/troubleshooting/general-troubleshooting/potential-isp-blocking/",
+      "used_for": "Investigating ISP-specific reachability."
+    },
+    {
+      "id": "S08",
+      "title": "Cloudflare: My Traceroute",
+      "url": "https://www.cloudflare.com/en-gb/learning/network-layer/what-is-mtr/",
+      "used_for": "MTR method and network-path limitations."
+    },
+    {
+      "id": "S09",
+      "title": "RIPE Atlas: Built-in measurements",
+      "url": "https://atlas.ripe.net/docs/getting-started/built-in-measurements",
+      "used_for": "Measurement types and access; not a promise of arbitrary HTTP checks."
+    },
+    {
+      "id": "S10",
+      "title": "RIPE RIS documentation",
+      "url": "https://ris.ripe.net/docs/",
+      "used_for": "BGP observations; distinguish routing observations from actual application reachability."
+    },
+    {
+      "id": "S11",
+      "title": "AWS: AWSSupport-TroubleshootSSH",
+      "url": "https://docs.aws.amazon.com/systems-manager-automation-runbooks/latest/userguide/automation-awssupport-troubleshootssh.html",
+      "used_for": "CheckAll/FixAll and offline workflow; diagnostic workflow can install EC2Rescue."
+    },
+    {
+      "id": "S12",
+      "title": "HolmesGPT: Runbooks, documentation 0.23.0",
+      "url": "https://holmesgpt.dev/0.23.0/reference/runbooks/",
+      "used_for": "Versioned runbook catalog and runbook retrieval; not an assertion that 0.23.0 is latest."
+    },
+    {
+      "id": "S13",
+      "title": "OpenTelemetry Collector: Resiliency",
+      "url": "https://opentelemetry.io/docs/collector/resiliency/",
+      "used_for": "Sending queues, retry, persistent storage; finite capacity still matters."
+    },
+    {
+      "id": "S14",
+      "title": "OpenTelemetry Collector: Agent deployment pattern",
+      "url": "https://opentelemetry.io/docs/collector/deploy/agent/",
+      "used_for": "Host agent, sidecar and agent-to-gateway deployment."
+    },
+    {
+      "id": "S15",
+      "title": "Prometheus node_exporter",
+      "url": "https://github.com/prometheus/node_exporter",
+      "used_for": "Host metrics; container deployment needs access to intended host resources."
+    },
+    {
+      "id": "S16",
+      "title": "Prometheus blackbox_exporter",
+      "url": "https://github.com/prometheus/blackbox_exporter",
+      "used_for": "HTTP/TCP/DNS/ICMP probes."
+    },
+    {
+      "id": "S17",
+      "title": "PostgreSQL: Cumulative Statistics System",
+      "url": "https://www.postgresql.org/docs/current/monitoring-stats.html",
+      "used_for": "Activity, wait events, replication and cumulative statistics; deployment version must be checked."
+    },
+    {
+      "id": "S18",
+      "title": "Docker: Configure logging drivers",
+      "url": "https://docs.docker.com/engine/logging/configure/",
+      "used_for": "Logging drivers and retention; daemon defaults do not retroactively reconfigure existing containers."
+    },
+    {
+      "id": "S19",
+      "title": "Linux kernel: Pressure Stall Information",
+      "url": "https://www.kernel.org/doc/html/latest/accounting/psi.html",
+      "used_for": "CPU, memory and I/O pressure signals."
+    },
+    {
+      "id": "S20",
+      "title": "MCP: Tools, specification 2025-06-18",
+      "url": "https://modelcontextprotocol.io/specification/2025-06-18/server/tools",
+      "used_for": "Tool contracts and annotations, not independent deployment authorization."
+    },
+    {
+      "id": "S21",
+      "title": "Open Policy Agent documentation",
+      "url": "https://www.openpolicyagent.org/docs",
+      "used_for": "Optional externalized policy evaluation; enforcement remains in broker."
+    },
+    {
+      "id": "S22",
+      "title": "Kubernetes: Debug Services",
+      "url": "https://kubernetes.io/docs/tasks/debug/debug-application/debug-service/",
+      "used_for": "Service, endpoints and network diagnosis for future Kubernetes extension."
+    },
+    {
+      "id": "S23",
+      "title": "PagerDuty Incident Response",
+      "url": "https://response.pagerduty.com/",
+      "used_for": "Operational response organization and escalation."
+    },
+    {
+      "id": "S24",
+      "title": "Docker Engine security",
+      "url": "https://docs.docker.com/engine/security/",
+      "used_for": "Daemon API/root-equivalent access and isolation; read-only bind mount is not an API authorization policy."
+    }
+  ],
+  "repository": [
+    {
+      "id": "R01",
+      "path": "README.md"
+    },
+    {
+      "id": "R02",
+      "path": "PRODUCT.md"
+    },
+    {
+      "id": "R03",
+      "path": "src/safety-policy.ts"
+    },
+    {
+      "id": "R04",
+      "path": "src/tool-registry.ts"
+    },
+    {
+      "id": "R05",
+      "path": "watch/AGENTS.md"
+    },
+    {
+      "id": "R06",
+      "path": "docs/architecture/remote-sessions.md"
+    },
+    {
+      "id": "R07",
+      "path": "src/server.ts"
+    },
+    {
+      "id": "R08",
+      "path": "src/devops-service.ts"
+    },
+    {
+      "id": "R09",
+      "path": "src/devops-service.ts"
+    },
+    {
+      "id": "R10",
+      "path": "src/devops-service.ts"
+    },
+    {
+      "id": "R11",
+      "path": "src/devops-service.ts"
+    },
+    {
+      "id": "R12",
+      "path": "src/server.ts"
+    },
+    {
+      "id": "R13",
+      "path": "src/devops-service.ts"
+    }
+  ]
+}

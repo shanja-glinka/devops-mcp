@@ -1,0 +1,48 @@
+# Private DevOps MCP configuration
+
+Keep this file out of Git. Use only environment variable references, agent authentication or key paths.
+Use one profile suffix per machine, including the port and user. Verify SSH fingerprints independently.
+Keep each marker on its own line. Store inventory and routing in the shared guide.
+
+## Connection profiles (managed by MCP)
+
+<!-- mcp:begin connection -->
+SSH_ACTIVE=staging
+
+EXECUTION__staging=ssh
+SSH_HOST__staging=staging.example.internal
+SSH_PORT__staging=22
+SSH_USER__staging=deploy
+AUTH__staging=env:DEVOPS_SSH_PASSWORD_STAGING
+# Optional after out-of-band verification: SSH_FINGERPRINT__staging=SHA256:<base64>
+
+EXECUTION__production=ssh
+SSH_HOST__production=production.example.internal
+SSH_PORT__production=22
+SSH_USER__production=deploy
+AUTH__production=agent
+# Optional after out-of-band verification: SSH_FINGERPRINT__production=SHA256:<base64>
+
+EXECUTION__localbox=local
+SSH_HOST__localbox=localhost
+SSH_PORT__localbox=22
+SSH_USER__localbox=deploy
+AUTH__localbox=agent
+<!-- mcp:end connection -->
+
+## DevOps bootstrap (managed by MCP)
+
+<!-- mcp:begin devops-bootstrap -->
+status=pending
+version=1
+required_tool=devops.install
+<!-- mcp:end devops-bootstrap -->
+
+## DevOps guide (managed by MCP)
+
+<!-- mcp:begin devops-guide -->
+status=pending
+message=Run devops.install before using operational tools.
+<!-- mcp:end devops-guide -->
+
+## Local notes

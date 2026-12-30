@@ -1,0 +1,22 @@
+name: Bug report
+description: Reproduce a problem with a sanitized example
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: "Use private vulnerability reporting for security issues. Replace credentials, hostnames, usernames and local paths with examples."
+  - type: input
+    id: version
+    attributes:
+      label: DevOps MCP version, client and platform
+      placeholder: 1.0.0, Codex, Linux x64
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Smallest reproduction, expected outcome and actual result
+      description: Mention whether execution was local or remote and whether the client reconnected.
+    validations:
+      required: true

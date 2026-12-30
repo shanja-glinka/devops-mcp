@@ -1,0 +1,37 @@
+name: DevOps watch runtime
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Install real disposable integration service
+        run: sudo apt-get update -qq && sudo apt-get install -y nginx
+      - name: Validate exact committed dependencies and all tests
+        env:
+          WATCH_REQUIRE_REAL_SERVICES: '1'
+        run: npm run check
+      - name: Dependency audit (no automatic dependency rewriting)
+        run: npm audit --audit-level=high
+      - name: Package source for verification
+        if: always()
+        run: tar -czf "$RUNNER_TEMP/watch-source.tgz" --exclude=.git --exclude=node_modules .
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: watch-verified-source
+          path: ${{ runner.temp }}/watch-source.tgz
+          retention-days: 3

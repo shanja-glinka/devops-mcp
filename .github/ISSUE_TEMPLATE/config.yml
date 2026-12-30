@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security report
+    url: https://github.com/shanja-glinka/devops-mcp/security/advisories/new
+    about: Report a security issue privately.
+  - name: Questions and ideas
+    url: https://github.com/shanja-glinka/devops-mcp/discussions
+    about: Discuss configuration and workflows.

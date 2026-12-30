@@ -1,0 +1,16 @@
+name: Feature request
+description: Describe a remote workflow you want to improve
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: task
+    attributes:
+      label: What should the agent accomplish?
+      description: Describe the controller, target and task using fictional names. Include the current workaround.
+    validations:
+      required: true
+  - type: textarea
+    id: success
+    attributes:
+      label: How would you verify success?

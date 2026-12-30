@@ -1,0 +1,20 @@
+# Install as a USER service only after editing paths and preparing credentials.
+[Unit]
+Description=MCP-DevOps unattended on-call operator
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/MCP-DevOps
+EnvironmentFile=%h/.config/devops-watch/environment
+ExecStart=/usr/bin/node %h/MCP-DevOps/watch/cli.mjs run --config %h/.config/devops-watch/watch.json
+Restart=on-failure
+RestartSec=15
+TimeoutStopSec=240
+KillMode=control-group
+UMask=0077
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

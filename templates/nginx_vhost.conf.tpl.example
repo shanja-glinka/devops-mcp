@@ -1,0 +1,27 @@
+# Optional override template for `nginx.add_domain`
+# Copy to `templates/nginx_vhost.conf.tpl` and customize.
+#
+# Variables:
+# - {{DOMAIN}}
+# - {{UPSTREAM_HOST}}
+# - {{UPSTREAM_PORT}}
+# - {{PROJECT_HINT}}
+# - {{SSL_BLOCK}}
+
+server {
+    listen 80;
+    server_name {{DOMAIN}};
+
+    location / {
+        proxy_pass http://{{UPSTREAM_HOST}}:{{UPSTREAM_PORT}};
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+
+{{SSL_BLOCK}}

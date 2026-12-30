@@ -1,0 +1,90 @@
+# Copy to .devops-mcp/config.toml (gitignored) and adjust locally.
+
+[ssh]
+passwordEnv = "DEVOPS_SSH_PASSWORD"
+idleMs = 60000
+activeStand = "staging"
+
+[logging]
+dir = ".devops-logs"
+
+[runtime]
+commandTimeoutMs = 20000
+maxOutputChars = 12000
+
+[tools]
+# all | minimal | custom
+mode = "all"
+enabledTools = []
+disabledTools = []
+
+[tools.groups]
+core = true
+nginx = true
+operations = true
+databases = true
+security = true
+diagnostics = true
+runbooks = true
+
+[stands.staging]
+execution = "ssh"
+host = "1.2.3.4"
+user = "deploy"
+port = 22
+auth = "env:DEVOPS_SSH_PASSWORD_STAGING"
+# Pin after verification through a trusted independent channel:
+# hostFingerprint = "SHA256:REPLACE_WITH_43_CHARACTER_OPENSSH_FINGERPRINT"
+
+[stands.production]
+execution = "ssh"
+host = "5.6.7.8"
+user = "deploy"
+port = 22
+auth = "env:DEVOPS_SSH_PASSWORD_PRODUCTION"
+# hostFingerprint = "SHA256:REPLACE_WITH_43_CHARACTER_OPENSSH_FINGERPRINT"
+
+# Local/self-hosted stand; host/user/auth are optional in local mode.
+[stands.local]
+execution = "local"
+
+[databases.postgres.staging]
+host = "127.0.0.1"
+port = 5432
+user = "postgres"
+database = "app"
+auth = "env:POSTGRES_PASSWORD_STAGING"
+
+[databases.postgres.staging.analytics]
+host = "127.0.0.1"
+port = 5432
+user = "analytics"
+database = "analytics"
+auth = "env:POSTGRES_ANALYTICS_PASSWORD_STAGING"
+
+# Alternative for existing target-host credentials, built-in reads only.
+# Remove auth before enabling serverReadAuth. Never place a password here.
+# serverReadAuth = { files = ["/srv/application/env/app.env"], key = "DATABASE_PASSWORD", sudo = true }
+
+[databases.mongodb.staging]
+host = "127.0.0.1"
+port = 27017
+authDb = "admin"
+database = "app"
+user = "root"
+auth = "env:MONGO_PASSWORD_STAGING"
+tls = false
+
+[databases.redis.staging]
+host = "127.0.0.1"
+port = 6379
+db = 0
+auth = "env:REDIS_PASSWORD_STAGING"
+
+[databases.redis.staging.cache]
+host = "127.0.0.1"
+port = 6379
+db = 1
+auth = "env:REDIS_PASSWORD_STAGING"
+# Alternative to auth, built-in PING/GET/SCAN only:
+# serverReadAuth = { files = ["/srv/application/env/app.env"], key = "REDIS_PASSWORD", sudo = true }

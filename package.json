@@ -1,0 +1,81 @@
+{
+  "name": "devops-mcp",
+  "version": "1.0.0",
+  "description": "Remote computer access for AI agents over SSH with persistent terminals, jobs and verified file transfer",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "bin": {
+    "devops": "dist/cli.js",
+    "devops-mcp": "dist/index.js",
+    "devops-watch": "watch/cli.mjs",
+    "devops-update": "scripts/update.mjs"
+  },
+  "files": [
+    "dist/",
+    "native/relay-*",
+    "src/terminal.py",
+    "templates/",
+    "watch/",
+    "scripts/update.mjs",
+    "scripts/project-files.mjs",
+    "npm-shrinkwrap.json",
+    "LICENSE",
+    "PRODUCT.md"
+  ],
+  "scripts": {
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "tsx --test test/**/*.test.ts",
+    "test:watch": "node --test test/watch/*.test.mjs",
+    "watch": "node watch/cli.mjs",
+    "check": "npm run typecheck && npm test && npm run build && npm run test:watch && npm run package:check",
+    "prepack": "npm run clean && npm run build",
+    "package:check": "node scripts/check-package.mjs",
+    "package:smoke": "node scripts/smoke-package.mjs",
+    "start": "node dist/index.js",
+    "dev": "tsx src/index.ts",
+    "benchmark": "node scripts/benchmark.mjs",
+    "build:relay": "bash scripts/build-relay.sh",
+    "runtime": "node scripts/runtime.mjs"
+  },
+  "homepage": "https://github.com/shanja-glinka/devops-mcp#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shanja-glinka/devops-mcp.git"
+  },
+  "bugs": {
+    "url": "https://github.com/shanja-glinka/devops-mcp/issues"
+  },
+  "keywords": [
+    "model-context-protocol",
+    "remote-development",
+    "remote-terminal",
+    "claude-code",
+    "codex",
+    "mcp",
+    "devops",
+    "ssh",
+    "nginx",
+    "pm2"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.16.0"
+  },
+  "packageManager": "npm@11.6.0",
+  "dependencies": {
+    "@iarna/toml": "3.0.0",
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "node-ssh": "13.2.1",
+    "yaml": "2.9.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.13.3",
+    "@types/ssh2": "1.15.6",
+    "esbuild": "0.28.1",
+    "tsx": "^4.23.1",
+    "typescript": "7.1.2"
+  }
+}

@@ -1,0 +1,44 @@
+name: Watch real CLI compatibility
+on:
+  push:
+    branches: [main]
+    paths: ['watch/**', 'package.json', 'npm-shrinkwrap.json', '.github/workflows/watch-compatibility.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cli:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - name: Install pinned real CLI binaries
+        run: npm install --prefix "$RUNNER_TEMP/watch-cli" @openai/codex@0.157.0 @anthropic-ai/claude-code@2.1.248
+      - name: Validate real CLI parsers and generated configuration
+        env:
+          CLI_ROOT: ${{ runner.temp }}/watch-cli/node_modules/.bin
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs/promises';
+          import os from 'node:os';
+          import path from 'node:path';
+          import { defaultConfig } from './watch/observability.mjs';
+          import { checkCli } from './watch/readiness.mjs';
+          const state = await fs.mkdtemp(path.join(os.tmpdir(),'watch-cli-test-'));
+          try {
+            for (const kind of ['codex','claude']) {
+              const config=defaultConfig(process.cwd(),'compatibility');
+              config.stateDir=state;config.agent.kind=kind;
+              config.agent.executable=path.join(process.env.CLI_ROOT,kind);
+              const result=await checkCli(config);console.log(JSON.stringify(result));
+              if(!result.ok) throw Error('Real CLI compatibility failed: '+result.error);
+            }
+            console.log('REAL_CLI_CONFIGURATION_ACCEPTED; LIVE_MODEL_NOT_RUN');
+          } finally { await fs.rm(state,{recursive:true,force:true}); }
+          JS
