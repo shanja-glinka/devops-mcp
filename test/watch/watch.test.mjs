@@ -7,7 +7,7 @@ import http from 'node:http';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { Store, acquireLock, digest, redact } from '../../watch/store.mjs';
-import { defaultConfig, loadConfig, Observability, parseDf, parseMemory, httpCheck } from '../../watch/observability.mjs';
+import { defaultConfig, loadConfig, Observability, parseDf, parseMemory, httpCheck, safeLogPath } from '../../watch/observability.mjs';
 import { Controller, TOOLS } from '../../watch/controller.mjs';
 import { Runner } from '../../watch/runner.mjs';
 import { agentEnvironment, agentLaunch } from '../../watch/agent.mjs';
@@ -15,7 +15,10 @@ import { McpClient } from '../../watch/rpc.mjs';
 const exec = promisify(execFile);
 
 async function fixture(t) {
-  const dir = await fs.realpath(await fs.mkdtemp(path.join(process.platform === 'darwin' ? process.cwd() : os.tmpdir(), 'devops-watch-test-')));
+  // A checkout under macOS TMPDIR resolves through /private. The file adapter
+  // intentionally refuses those paths. Keep the synthetic log outside the checkout.
+  const base = await fs.realpath(process.platform === 'darwin' ? os.homedir() : os.tmpdir());
+  const dir = await fs.mkdtemp(path.join(base, 'devops-watch-test-'));
   const cfg = defaultConfig(dir, 'test'); cfg.executionMode = 'local-agent'; cfg.observeOnly = false; cfg.stateDir = path.join(dir, 'state'); cfg.ingress.port = 0; cfg.discover = { nginx: false, pm2: false }; cfg.sources = []; cfg.allowedLogRoots = [dir]; cfg.thresholds.consecutiveSamples = 1;
   const store = new Store(cfg.stateDir);
   t.after(async () => { store.close(); await fs.rm(dir, { recursive: true, force: true }); });
@@ -65,6 +68,13 @@ test('new episode after recovery gets a new action identity', async t => {
 test('new evidence arriving during investigation cannot be lost by old report', async t => {
   const f = await fixture(t); const a = f.store.ingest(event()); f.store.claim(); f.store.ingest(event('b')); f.store.finish(a.incidentId, 1, 'resolved', {}); assert.equal(f.store.incident(a.incidentId).status, 'queued');
 });
+test('file adapter rejects sensitive paths even under an allowed log root', () => {
+  for (const dir of ['/private/tmp', '/logs/.ssh', '/logs/credentials', '/logs/secrets']) {
+    assert.equal(safeLogPath(path.join(dir, 'service.log'), [dir]), false);
+  }
+  assert.equal(safeLogPath('/logs/application/service.log', ['/logs/application']), true);
+});
+
 test('file adapter: UTF8, incomplete records and incremental read', async t => {
   const f = await fixture(t); const file = path.join(f.dir, 'events.log'); await fs.writeFile(file, 'première\nsecond');
   const source = { id: 'file', type: 'file', path: file, fromBeginning: true };
