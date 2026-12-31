@@ -1,4 +1,4 @@
-import { StringDecoder } from "node:string_decoder";
+import { OutputExcerpt } from "./output-excerpt.js";
 import type { ClientChannel } from "ssh2";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -7,35 +7,13 @@ import path from "node:path";
 import { NodeSSH } from "node-ssh";
 
 import type { ConnectionInfo, ExecOptions, RemoteCommandResult } from "./types.js";
-import { quoteShellArg, truncate } from "./utils.js";
+import { quoteShellArg } from "./utils.js";
 import { rememberHostKey, verifySshHostFingerprint } from "./ssh-host-key.js";
 
 interface ExecCommandResult {
   stdout: string;
   stderr: string;
   code?: number | null;
-}
-
-// Keep draining even when the response is full. Truncating only after
-// joining all chunks makes controller memory proportional to remote output.
-class Excerpt {
-  private text = "";
-  private length = 0;
-  private decoder = new StringDecoder("utf8");
-  constructor(private readonly limit: number) {}
-  push = (chunk: Buffer) => {
-    this.add(this.decoder.write(chunk));
-  };
-  private add(chunk: string) {
-    this.length += chunk.length;
-    if (this.text.length < this.limit) this.text += chunk.slice(0, this.limit - this.text.length);
-  }
-  finish() {
-    this.add(this.decoder.end());
-    return this.length <= this.limit
-      ? this.text.trim()
-      : this.text.trimStart() + "\n...[truncated " + (this.length - this.limit) + " chars]";
-  }
 }
 
 export class SshExecutor {
@@ -143,6 +121,8 @@ export class SshExecutor {
     let timeoutHandle: NodeJS.Timeout | undefined;
     let closed = false;
     let channel: ClientChannel | undefined;
+    const stdout = new OutputExcerpt(maxOutputChars, options.outputView);
+    const stderr = new OutputExcerpt(maxOutputChars, options.outputView);
     const run = () => {
       const client = this.ssh.connection;
       if (!client) return this.ssh.execCommand(remoteCommand, { stdin: options.stdin });
@@ -154,8 +134,6 @@ export class SshExecutor {
             return;
           }
           channel = stream;
-          const stdout = new Excerpt(maxOutputChars),
-            stderr = new Excerpt(maxOutputChars);
           let code: number | null = null;
           stream.on("data", stdout.push);
           stream.stderr.on("data", stderr.push);
@@ -163,7 +141,7 @@ export class SshExecutor {
           stream.once("exit", (value) => {
             if (typeof value === "number") code = value;
           });
-          stream.once("close", () => resolve({ stdout: stdout.finish(), stderr: stderr.finish(), code }));
+          stream.once("close", () => resolve({ stdout: stdout.finish(true), stderr: stderr.finish(true), code }));
           stream.end(options.stdin);
         });
       });
@@ -194,21 +172,21 @@ export class SshExecutor {
       const code = typeof result.code === "number" ? result.code : null;
       const timedOut = code === 124;
       const missingExitStatus = code === null;
+      if (!channel) {
+        stdout.push(Buffer.from(result.stdout || ""));
+        stderr.push(Buffer.from(result.stderr || ""));
+      }
+      const out = channel ? result.stdout : stdout.finish();
+      const err = channel ? result.stderr : stderr.finish();
       return {
         ok: code === 0 && !timedOut,
         command,
-        stdout: channel ? result.stdout : truncate(result.stdout || "", maxOutputChars),
-        stderr:
-          channel && result.stderr
-            ? result.stderr
-            : truncate(
-                timedOut && !result.stderr
-                  ? `Command timed out after ${timeoutMs} ms and was terminated remotely.`
-                  : missingExitStatus && !result.stderr
-                    ? "SSH channel closed without a remote exit status; command outcome is unknown."
-                    : result.stderr || "",
-                maxOutputChars,
-              ),
+        stdout: out,
+        stderr: err || (timedOut
+          ? `Command timed out after ${timeoutMs} ms and was terminated remotely.`
+          : missingExitStatus ? "SSH channel closed without a remote exit status; command outcome is unknown." : ""),
+        stdoutOmitted: stdout.omitted,
+        stderrOmitted: stderr.omitted,
         code,
         durationMs: Date.now() - startedAt,
         timedOut,

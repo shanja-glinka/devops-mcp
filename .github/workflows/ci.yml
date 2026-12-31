@@ -45,6 +45,9 @@ jobs:
       - name: Type-check, test, and build
         run: npm run check
 
+      - name: Verify the synthetic log benchmark
+        run: npm run benchmark:logs -- --verify
+
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
 

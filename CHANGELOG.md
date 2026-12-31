@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0
+
+- Search file logs on the target, page in either direction and wait for appended data. Read bounded journal and container snapshots.
+- Keep the start and end of long synchronous output, with measured omission counts. Select a head-only preview when needed.
+- Wait for jobs, request compact status, search or tail stored output and remove finished streams explicitly while keeping the operation ID.
+- [Reproduce the synthetic log measurements](benchmarks/README.md) without a remote account or private data.
+
 ## 1.0.0
 
 First stable release.

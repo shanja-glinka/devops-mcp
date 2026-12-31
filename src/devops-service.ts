@@ -1,4 +1,5 @@
 import { createHash as hashTarget } from "node:crypto";
+import { readLogs } from "./log-reader.js";
 import { terminalRequest } from "./terminal.js";
 import fs from "node:fs/promises";
 import { CommandOperations } from "./command-operations.js";
@@ -617,6 +618,12 @@ export class DevopsService {
     );
   }
 
+  private targetIdentity(target: ConnectionConfig): string {
+    return hashTarget("sha256")
+      .update(JSON.stringify([target.mode, target.connection, target.hostFingerprint]))
+      .digest("hex");
+  }
+
   private commandOperations?: CommandOperations;
   private get operations(): CommandOperations {
     return (this.commandOperations ??= new CommandOperations(
@@ -628,9 +635,7 @@ export class DevopsService {
         return {
           execution: c.mode,
           login: c.connection.user,
-          target: hashTarget("sha256")
-            .update(JSON.stringify([c.mode, c.connection, c.hostFingerprint]))
-            .digest("hex"),
+          target: this.targetIdentity(c),
         };
       },
     ));
@@ -646,6 +651,28 @@ export class DevopsService {
     const stand = await this.resolveStandName(this.extractStand(args));
     return this.operations.execute({ ...args, stand }, legacyTimeout);
   }
+  public async logsRead(args: Record<string, unknown>): Promise<ToolResult> {
+    if (this.config.safeMode || process.env.DEVOPS_ONCALL === "true")
+      throw new Error("Arbitrary log access is disabled in this profile.");
+    if (args.stand !== undefined && (typeof args.stand !== "string" || !args.stand.trim()))
+      throw new Error("Invalid stand. Supply a non-empty profile name or omit it.");
+    const stand = await this.resolveStandName(this.extractStand(args));
+    const target = await this.resolveConnectionConfig(stand);
+    return this.sshManager.withSsh(target, async (ssh) => {
+      const result = await readLogs(ssh, { ...args, stand }, this.targetIdentity(target));
+      return {
+        ...result,
+        data: { ...(result.data as object), stand, execution: target.mode, login: target.connection.user },
+      };
+    });
+  }
+
+  public async opsCleanup(args: Record<string, unknown>): Promise<ToolResult> {
+    if (this.config.safeMode || process.env.DEVOPS_ONCALL === "true")
+      throw new Error("Job cleanup disabled in this profile.");
+    return this.operations.cleanup(args);
+  }
+
   public async opsCancel(args: Record<string, unknown>): Promise<ToolResult> {
     if (this.config.safeMode || process.env.DEVOPS_ONCALL === "true")
       throw new Error("Job cancellation disabled in this profile.");
@@ -738,7 +765,14 @@ export class DevopsService {
     const stand = await this.resolveStandName(this.extractStand(args));
     const target = await this.resolveConnectionConfig(stand);
     return this.sshManager.withSsh(target, async (ssh) => {
-      const options = { timeoutMs, stdin: args.stdin as string | undefined };
+      const maxOutputChars = args.output_chars ?? this.config.maxOutputChars;
+      if (typeof maxOutputChars !== "number" || !Number.isSafeInteger(maxOutputChars) ||
+          maxOutputChars < 4 || maxOutputChars > 200_000)
+        throw new Error("output_chars must be an integer from 4 to 200000.");
+      const outputView = args.output_view ?? "head_tail";
+      if (outputView !== "head" && outputView !== "head_tail")
+        throw new Error("output_view must be head or head_tail.");
+      const options = { timeoutMs, stdin: args.stdin as string | undefined, maxOutputChars, outputView } as const;
       const run =
         args.sudo === true ? await ssh.execWithSudoFallback(command, options) : await ssh.exec(command, options);
       return {
@@ -747,7 +781,9 @@ export class DevopsService {
         summary: run.ok
           ? "Command completed."
           : `Command failed (exit=${run.code}${run.timedOut ? ", timed out" : ""}).`,
-        next: [],
+        next: run.stdoutOmitted || run.stderrOmitted
+          ? [{ tool: "logs.read", reason: "Output was omitted and not saved. Query the source if available. Never replay a mutation to recover output." }]
+          : [],
         data: {
           stand,
           execution: target.mode,
@@ -758,8 +794,10 @@ export class DevopsService {
           timed_out: run.timedOut,
           effects: "unknown",
           execution_mode: "synchronous",
-          stdout_truncated: run.stdout.includes("...[truncated "),
-          stderr_truncated: run.stderr.includes("...[truncated "),
+          stdout_truncated: Boolean(run.stdoutOmitted),
+          stderr_truncated: Boolean(run.stderrOmitted),
+          ...(run.stdoutOmitted ? { stdout_omitted_chars: run.stdoutOmitted } : {}),
+          ...(run.stderrOmitted ? { stderr_omitted_chars: run.stderrOmitted } : {}),
         },
       };
     });

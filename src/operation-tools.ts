@@ -36,6 +36,10 @@ const transfer = {
 };
 const read = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 const write = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false };
+const wait = {
+  type: "integer", minimum: 0, maximum: 25000,
+  description: "Wait on the execution host for up to this many milliseconds. Defaults to 0. Never stops the job.",
+};
 export const OPERATION_TOOL_DEFINITIONS = [
   {
     name: "ops.exec",
@@ -43,7 +47,10 @@ export const OPERATION_TOOL_DEFINITIONS = [
       "Execute a full shell command/script through MCP: cwd, env, stdin, user/sudo, no executable allowlist or script length limit. Returns a persistent operation ID and output excerpt; use ops.status/ops.output after reconnecting. Requires python3 on the execution host. No confirm needed in standard mode.",
     inputSchema: {
       type: "object",
-      properties: COMMAND_PROPERTIES,
+      properties: {
+        ...COMMAND_PROPERTIES,
+        compact: { type: "boolean", description: "Return byte counts without excerpts. Retrieve saved output with ops.output." },
+      },
       required: ["command"],
       additionalProperties: false,
     },
@@ -62,12 +69,28 @@ export const OPERATION_TOOL_DEFINITIONS = [
     annotations: write,
   },
   {
-    name: "ops.status",
+    name: "ops.cleanup",
     description:
-      "Read an existing command operation by ID, including completion, exit code, timeout and output excerpts. Never re-executes the command. Uses its recorded stand and Unix identity.",
+      "Permanently remove saved output and worker files for one completed operation. Keeps its status and ID to prevent replay. Refuses running or uncertain operations.",
     inputSchema: {
       type: "object",
       properties: { operation_id: { type: "string" } },
+      required: ["operation_id"],
+      additionalProperties: false,
+    },
+    annotations: { ...write, idempotentHint: true },
+  },
+  {
+    name: "ops.status",
+    description:
+      "Read an existing command operation by ID, including completion, exit code, timeout and output excerpts. Never re-executes the command. Uses its recorded stand and Unix identity. Use compact and wait_ms to wait for completion without repeating output.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        operation_id: { type: "string" },
+        compact: { type: "boolean", description: "Report byte counts without stdout or stderr excerpts." },
+        wait_ms: wait,
+      },
       required: ["operation_id"],
       additionalProperties: false,
     },
@@ -76,12 +99,18 @@ export const OPERATION_TOOL_DEFINITIONS = [
   {
     name: "ops.output",
     description:
-      "Read a byte-offset page of complete saved command stdout or stderr, including while running. Follow next_offset until eof. at_current_end=true with eof=false means output is temporarily drained; check ops.status before reading again. Output survives MCP reconnection.",
+      "Read a byte-offset page of complete saved command stdout or stderr, including while running. Follow next_offset until eof. at_current_end=true with eof=false means output is temporarily drained; use wait_ms to await readable bytes, a match or completion. Output survives MCP reconnection.",
     inputSchema: {
       type: "object",
       properties: {
         operation_id: { type: "string" },
         stream: { type: "string", enum: ["stdout", "stderr"] },
+        wait_ms: wait,
+        tail: { type: "boolean", description: "Read the last length bytes starting at a UTF-8 boundary. Omit offset and match." },
+        match: {
+          type: "string", minLength: 1,
+          description: "Search from offset on the execution host for the first exact literal and return a page starting there. When match_found is false retry from next_offset, which retains overlap until completion.",
+        },
         offset: { type: "number", minimum: 0 },
         length: { type: "number", minimum: 4, maximum: 1000000 },
       },

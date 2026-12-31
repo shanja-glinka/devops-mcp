@@ -28,9 +28,15 @@ test("native MCP exposes full commands/files, useful errors, correlated audit an
     client = await connect(root);
     assert.equal((await client.callTool({ name: "devops.install", arguments: {} })).isError, false);
     const tools = (await client.listTools()).tools;
-    for (const name of ["ops.exec", "ops.status", "ops.output", "files.upload", "files.download", "files.sync"])
+    for (const name of ["ops.exec", "ops.status", "ops.output", "ops.cleanup", "logs.read", "files.upload", "files.download", "files.sync"])
       assert.ok(tools.some(t => t.name === name), name);
     assert.deepEqual(tools.find(t => t.name === "ops.apply")!.inputSchema.required, ["command"]);
+    for (const stand of [42, null, " "]) {
+      const bad = await client.callTool({ name: "logs.read", arguments: { source: "file", path: path.join(root, "AGENTS.local.md"), stand } });
+      assert.equal(bad.isError, true);
+    }
+    const literal = await client.callTool({ name: "ops.run", arguments: { command: "printf '...[truncated 100 chars]'" } });
+    assert.equal(payload(literal).data.stdout_truncated, false);
     const normal = await client.callTool({ name: "ops.run", arguments: { command: `cat > '${path.join(root, "input")}'; printf '%s\\n' \"$(printf good)\" | sed s/good/complete/`, stdin: "audit-must-hide-stdin", env: { TEST_SECRET: "audit-must-hide-env" }, wait_ms: 5000 } });
     assert.equal(normal.isError, false);
     assert.equal(payload(normal).data.stdout, "complete\n");
@@ -67,7 +73,7 @@ test("native MCP exposes full commands/files, useful errors, correlated audit an
     assert.equal(failed.errorCode, "COMMAND_FAILED");
     assert.doesNotMatch(failed.error, /detail-of-failure/);
     assert.equal(failed.exitCode, 23);
-    assert.equal(failed.serverVersion, "1.0.0");
+    assert.equal(failed.serverVersion, JSON.parse(await fs.readFile(new URL("../package.json", import.meta.url), "utf8")).version);
     assert.ok(records.some(r => r.requestId === text.request_id && r.phase === "started"));
     assert.ok(failed.sessionId);
     await client.close();
@@ -87,7 +93,7 @@ test("reconnection upgrades the installed guide and damaged blocks retain discov
   try {
     await fs.writeFile(path.join(root,"AGENTS.local.md"),"<!-- mcp:begin connection -->\nEXECUTION=local\n<!-- mcp:end connection -->\n");
     client=await connect(root);await client.callTool({name:"devops.install",arguments:{}});await client.close();client=undefined;
-    const local=path.join(root,"AGENTS.local.md");let text=await fs.readFile(local,"utf8");text=text.replaceAll("server_version=1.0.0","server_version=0.2.0").replace("full shell scripts","OLD GUIDE");await fs.writeFile(local,text);
+    const local=path.join(root,"AGENTS.local.md");let text=await fs.readFile(local,"utf8");text=text.replace(/server_version=[0-9.]+/g,"server_version=0.2.0").replace("full shell scripts","OLD GUIDE");await fs.writeFile(local,text);
     client=await connect(root);const guide=payload(await client.callTool({name:"devops.guide",arguments:{}}));assert.match(guide.data.guide,/full shell scripts/);assert.doesNotMatch(guide.data.guide,/OLD GUIDE/);assert.doesNotMatch(await fs.readFile(local,"utf8"),/OLD GUIDE/);
     await client.close();client=undefined;
     await fs.appendFile(local,"\n<!-- mcp:begin inventory -->\nfirst\n<!-- mcp:end inventory -->\n<!-- mcp:begin inventory -->\nsecond\n<!-- mcp:end inventory -->\n");

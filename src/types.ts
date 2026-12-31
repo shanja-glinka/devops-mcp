@@ -30,6 +30,8 @@ export interface RemoteCommandResult {
   code: number | null;
   durationMs: number;
   timedOut: boolean;
+  stdoutOmitted?: number;
+  stderrOmitted?: number;
 }
 
 export interface CommandExecutor {
@@ -45,6 +47,7 @@ export interface ExecOptions {
   timeoutMs?: number;
   stdin?: string;
   maxOutputChars?: number;
+  outputView?: "head" | "head_tail";
 }
 
 export interface ToolExecutionContext {

@@ -1,3 +1,4 @@
+import { CONTROL } from "./job-control.js";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
@@ -51,58 +52,6 @@ finally:
   except OSError:pass
 save(state)
 `;
-const CONTROL = String.raw`
-import codecs,json,os,pathlib,subprocess,sys,time
-p=json.load(sys.stdin);root=pathlib.Path(os.environ.get('DEVOPS_MCP_OPERATION_DIR',str(pathlib.Path.home()/'.devops-mcp'/'operations')))/p['namespace']/p['operation_id']
-def write(name,value):
- f=root/name;f.write_text(value);os.chmod(f,0o600)
-def page(name,offset,length,finished=False):
- f=root/name;size=f.stat().st_size if f.exists() else 0
- data=b''
- if f.exists():
-  with f.open('rb') as stream:stream.seek(offset);data=stream.read(length)
- decoder=codecs.getincrementaldecoder('utf-8')('replace');text=decoder.decode(data,final=finished and offset+len(data)>=size)
- pending=decoder.getstate()[0];end=offset+len(data)-len(pending)
- return {'content':text,'offset':offset,'next_offset':end,'total_bytes':size,'eof':end>=size,'at_current_end':offset+len(data)>=size}
-try:
- action=p['action']
- if action=='start':
-  root.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
-  try:root.mkdir(mode=0o700)
-  except FileExistsError:pass
-  else:
-   os.umask(0o077)
-   write('request.json',json.dumps(p['request']));write('command.sh',p['request']['command']);write('stdin',p['request'].get('stdin',''))
-   write('stdout','');write('stderr','');write('worker.py',p['worker'])
-   write('state.json',json.dumps({'status':'starting','launcher_pid':os.getpid(),'created_at':time.time(),'effects':'unknown'}))
-   child=subprocess.Popen([sys.executable,str(root/'worker.py'),str(root)],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True,close_fds=True)
-   write('launcher.json',json.dumps({'pid':child.pid}))
- if not root.exists():print(json.dumps({'status':'not_found','effects':'unknown'}));sys.exit(0)
- state=json.loads((root/'state.json').read_text())
- if state['status'] in ('starting','running'):
-  try:
-   launcher=root/'launcher.json';pid=state.get('pid') or (json.loads(launcher.read_text())['pid'] if launcher.exists() else state['launcher_pid'])
-   os.kill(pid,0)
-   if state['status']=='running':
-    proc=pathlib.Path('/proc')/str(pid)/'cmdline'
-    command=proc.read_bytes().decode(errors='replace') if proc.exists() else subprocess.check_output(['ps','-p',str(pid),'-o','command='],text=True)
-    if str(root/'worker.py') not in command:state.update(status='unknown',error='Operation supervisor identity no longer matches the completion record.')
-  except (ProcessLookupError,subprocess.CalledProcessError):state.update(status='unknown',error='Operation supervisor exited without a completion record.')
- if action=='cancel' and state['status'] in ('starting','running'):
-  (root/'cancel').touch(mode=0o600)
-  state['cancel_requested']=True
- finished=state['status'] in ('succeeded','failed','timed_out','cancelled')
- if action=='output':
-  output=page(p['stream'],p.get('offset',0),p['length'],finished)
-  output['eof']=output['at_current_end'] and finished;output['operation_status']=state['status']
-  print(json.dumps(output));sys.exit(0)
- state['directory']=str(root)
- for name in ('stdout','stderr'):
-  output=page(name,0,p['length'],finished);state[name]=output['content'];state[name+'_bytes']=output['total_bytes'];state[name+'_truncated']=not output['eof']
- print(json.dumps(state))
-except Exception as error:
- print(json.dumps({'status':'unknown','error':str(error),'effects':'unknown'}))
-`;
 type Run = <T>(stand: string | undefined, fn: (executor: CommandExecutor) => Promise<T>) => Promise<T>;
 type Receipt = {
   id: string;
@@ -118,6 +67,14 @@ type Receipt = {
   launch_error?: string;
 };
 const terminal = new Set(["succeeded", "failed", "timed_out", "cancelled", "unknown", "not_found"]);
+const maxWait = 25000;
+function pollWait(args: Record<string, unknown>): number {
+  const wait = args.wait_ms === undefined ? 0 : args.wait_ms;
+  if (typeof wait !== "number" || !Number.isSafeInteger(wait) || wait < 0 || wait > maxWait)
+    throw new Error("wait_ms must be an integer from 0 to 25000.");
+  return wait;
+}
+
 export class CommandOperations {
   constructor(
     private readonly directory: string,
@@ -132,7 +89,14 @@ export class CommandOperations {
     return id;
   }
   private async receipt(id: string): Promise<Receipt> {
-    return JSON.parse(await fs.readFile(path.join(this.directory, this.id(id), "receipt.json"), "utf8"));
+    const root = path.join(this.directory, this.id(id));
+    const file = path.join(root, "receipt.json");
+    if (!(await fs.lstat(root)).isDirectory() || !(await fs.lstat(file)).isFile())
+      throw new Error("Unsafe operation receipt.");
+    const receipt: Receipt = JSON.parse(await fs.readFile(file, "utf8"));
+    if (receipt.id !== id || !/^[0-9a-f]{24}$/.test(receipt.namespace))
+      throw new Error("Invalid operation receipt identity.");
+    return receipt;
   }
   private async control(receipt: Receipt, input: Record<string, unknown>): Promise<Record<string, any>> {
     if (receipt.target && this.identify && (await this.identify(receipt.stand)).target !== receipt.target)
@@ -174,6 +138,8 @@ export class CommandOperations {
         ))
     )
       throw new Error("env must map environment variable names to string values.");
+    if (args.compact !== undefined && typeof args.compact !== "boolean")
+      throw new Error("compact must be a boolean.");
     const timeout = Number(args.timeout_ms ?? legacyTimeout ?? 0);
     if (!Number.isSafeInteger(timeout) || timeout < 0)
       throw new Error("timeout_ms must be a non-negative integer; 0 disables the command timeout.");
@@ -193,7 +159,7 @@ export class CommandOperations {
       // A concurrent request can claim the ID before its receipt is flushed.
       for (let attempt = 0; attempt < 20; attempt++) {
         try {
-          return await this.status({ operation_id: id });
+          return await this.status({ operation_id: id, compact: args.compact });
         } catch (readError) {
           if ((readError as NodeJS.ErrnoException).code !== "ENOENT") throw readError;
           await new Promise((resolve) => setTimeout(resolve, 10));
@@ -220,6 +186,7 @@ export class CommandOperations {
     try {
       let state = await this.control(receipt, {
         action: "start",
+        compact: args.compact,
         worker: WORKER,
         request: {
           command: args.command,
@@ -233,8 +200,12 @@ export class CommandOperations {
       });
       const until = Date.now() + wait;
       while (!terminal.has(state.status) && Date.now() < until) {
-        await new Promise((resolve) => setTimeout(resolve, Math.min(200, until - Date.now())));
-        state = await this.control(receipt, { action: "status", length: this.excerptSize });
+        state = await this.control(receipt, {
+          action: "status",
+          compact: args.compact,
+          length: this.excerptSize,
+          wait_ms: Math.max(0, Math.min(maxWait, until - Date.now())),
+        });
       }
       return this.result(receipt, state);
     } catch (error) {
@@ -272,7 +243,7 @@ export class CommandOperations {
         : [
             {
               tool: "ops.status",
-              reason: `Read the existing operation ${receipt.id}; do not submit its command again.`,
+              reason: `Use operation_id=${receipt.id}, compact=true and wait_ms=25000 to await completion without resubmitting the command.`,
             },
           ],
     };
@@ -280,7 +251,11 @@ export class CommandOperations {
   public async status(args: Record<string, unknown>): Promise<ToolResult> {
     if (args.operation_id === undefined) throw new Error("operation_id is required.");
     const receipt = await this.receipt(this.id(args.operation_id));
-    const state = await this.control(receipt, { action: "status", length: this.excerptSize });
+    if (args.compact !== undefined && typeof args.compact !== "boolean")
+      throw new Error("compact must be a boolean.");
+    const state = await this.control(receipt, {
+      action: "status", length: this.excerptSize, compact: args.compact, wait_ms: pollWait(args),
+    });
     if (
       state.status === "not_found" &&
       !receipt.launch_error &&
@@ -288,6 +263,23 @@ export class CommandOperations {
     )
       state.status = "starting";
     return this.result(receipt, state);
+  }
+  public async cleanup(args: Record<string, unknown>): Promise<ToolResult> {
+    if (typeof args.operation_id !== "string") throw new Error("operation_id is required.");
+    const receipt = await this.receipt(this.id(args.operation_id));
+    if (!receipt.control_version) throw new Error("This older job does not support cleanup.");
+    const namespace = createHash("sha256").update(path.resolve(this.directory)).digest("hex").slice(0, 24);
+    if (receipt.namespace !== namespace) throw new Error("Operation belongs to a different workspace.");
+    const state = await this.control(receipt, { action: "cleanup" });
+    const removed = state.output_removed === true;
+    return {
+      ...this.result(receipt, state),
+      ok: removed,
+      changed: removed && state.changed === true,
+      summary: removed
+        ? "Operation output removed. Status and operation ID retained."
+        : String(state.cleanup_error ?? state.error ?? "Operation cleanup could not be verified."),
+    };
   }
   public async cancel(args: Record<string, unknown>): Promise<ToolResult> {
     if (args.operation_id === undefined) throw new Error("operation_id is required.");
@@ -311,7 +303,14 @@ export class CommandOperations {
       length > 1000000
     )
       throw new Error("offset must be non-negative and length must be 4..1000000 bytes.");
-    const data = await this.control(receipt, { action: "output", stream, offset, length });
+    if (args.tail !== undefined && typeof args.tail !== "boolean") throw new Error("tail must be a boolean.");
+    if (args.tail && (args.offset !== undefined || args.match !== undefined))
+      throw new Error("tail cannot be combined with offset or match.");
+    if (args.match !== undefined && (typeof args.match !== "string" || !args.match))
+      throw new Error("match must be a non-empty literal string.");
+    const data = await this.control(receipt, {
+      action: "output", stream, offset, length, tail: args.tail, match: args.match, wait_ms: pollWait(args),
+    });
     return {
       ok: typeof data.content === "string",
       changed: false,

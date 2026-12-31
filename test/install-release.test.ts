@@ -172,6 +172,15 @@ test("release installer serializes parallel publication and keeps a shim-resolve
     assert.equal(await fs.readlink(path.join(prefix, "current")), "releases/v0.2.0");
     await fs.rm(staleLock, { recursive: true });
 
+    // Simulate another publisher releasing between mkdir and stat on rollback.
+    const race = path.join(root, "released");
+    await fs.writeFile(path.join(shims, "mkdir"), [
+      "#!/bin/sh",
+      'case "$*" in',
+      '  *"/.install.lock") if /bin/mkdir "$FAKE_RELEASED" 2>/dev/null; then exit 1; fi ;;',
+      'esac',
+      'exec /bin/mkdir "$@"',
+    ].join("\n"), { mode: 0o755 });
     await fs.unlink(npmLauncher);
     const rollbackOutput = execFileSync("/bin/bash", [
       path.join(projectRoot, "scripts", "install-release.sh"),
@@ -182,9 +191,11 @@ test("release installer serializes parallel publication and keeps a shim-resolve
       env: {
         ...process.env,
         PATH: `${shims}:/usr/bin:/bin`,
+        FAKE_RELEASED: race,
         FAKE_PREFIX_PARENT: prefixParent
       }
     });
+    assert.ok((await fs.stat(race)).isDirectory());
     assert.match(rollbackOutput, /Rollback complete/);
   } finally {
     await fs.chmod(prefixParent, 0o755).catch(() => undefined);

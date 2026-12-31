@@ -213,6 +213,7 @@ acquire_install_lock() {
   local observed_owner=""
   local owner_pid=""
   local owner_state=0
+  local missing_lock=0
 
   install_lock_owner="$$:${RANDOM}${RANDOM}.$(date +%s)"
 
@@ -235,8 +236,15 @@ acquire_install_lock() {
       die "refusing symbolic-link install lock: $install_lock_directory"
     fi
     if ! run_privileged test -d "$install_lock_directory"; then
+      # The publisher can release between our failed mkdir and the stat.
+      # Retry once on disappearance. A persistent failure is not contention.
+      if (( ! missing_lock )) && ! run_privileged test -e "$install_lock_directory"; then
+        missing_lock=1
+        continue
+      fi
       die "cannot acquire install lock at $install_lock_directory"
     fi
+    missing_lock=0
 
     observed_owner="$(run_privileged cat -- "$install_lock_directory/owner" 2>/dev/null || true)"
     if [[ -n "$observed_owner" ]]; then
@@ -258,6 +266,11 @@ acquire_install_lock() {
       case "$owner_state" in
         0) ;;
         3)
+          # A finished owner may have released or handed off the lock.
+          if [[ "$(run_privileged cat -- "$install_lock_directory/owner" 2>/dev/null || true)" != "$observed_owner" ]] &&
+            (( $(date +%s) < deadline )); then
+            continue
+          fi
           die "stale install lock at $install_lock_directory (owner PID $owner_pid is not running); inspect it before removing it"
           ;;
         *)

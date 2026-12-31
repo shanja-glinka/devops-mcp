@@ -1,3 +1,4 @@
+import { OutputExcerpt } from "./output-excerpt.js";
 import fs from "node:fs/promises";
 import { constants as fsConstants } from "node:fs";
 import path from "node:path";
@@ -29,10 +30,8 @@ export class LocalExecutor implements CommandExecutor {
         detached: process.platform !== "win32",
       });
 
-      let stdout = "";
-      let stderr = "";
-      let stdoutLength = 0;
-      let stderrLength = 0;
+      const stdout = new OutputExcerpt(maxOutputChars, options.outputView);
+      const stderr = new OutputExcerpt(maxOutputChars, options.outputView);
       let timedOut = false;
       let finished = false;
       let killTimer: NodeJS.Timeout | null = null;
@@ -59,18 +58,15 @@ export class LocalExecutor implements CommandExecutor {
           clearTimeout(forceKillTimer);
           forceKillTimer = null;
         }
-        resolve(result);
+        resolve({ ...result, stdoutOmitted: stdout.omitted, stderrOmitted: stderr.omitted });
       };
 
       const finishTimedOut = (code: number | null): void => {
         finish({
           ok: false,
           command,
-          stdout: this.formatBoundedOutput(stdout, stdoutLength),
-          stderr: truncate(
-            (this.formatBoundedOutput(stderr, stderrLength) || `Command timed out after ${timeoutMs} ms`).trim(),
-            maxOutputChars,
-          ),
+          stdout: stdout.finish(),
+          stderr: stderr.finish() || truncate(`Command timed out after ${timeoutMs} ms`, maxOutputChars),
           code,
           durationMs: Date.now() - startedAt,
           timedOut: true,
@@ -90,30 +86,15 @@ export class LocalExecutor implements CommandExecutor {
           }, 1_000);
         }, timeoutMs);
 
-      child.stdout!.on("data", (chunk) => {
-        const value = chunk.toString();
-        stdoutLength += value.length;
-        if (stdout.length < maxOutputChars) {
-          stdout += value.slice(0, maxOutputChars - stdout.length);
-        }
-      });
-      child.stderr!.on("data", (chunk) => {
-        const value = chunk.toString();
-        stderrLength += value.length;
-        if (stderr.length < maxOutputChars) {
-          stderr += value.slice(0, maxOutputChars - stderr.length);
-        }
-      });
+      child.stdout!.on("data", stdout.push);
+      child.stderr!.on("data", stderr.push);
 
       child.on("error", (error) => {
         finish({
           ok: false,
           command,
-          stdout: this.formatBoundedOutput(stdout, stdoutLength),
-          stderr: truncate(
-            `${this.formatBoundedOutput(stderr, stderrLength)}\n${error.message}`.trim(),
-            maxOutputChars,
-          ),
+          stdout: stdout.finish(),
+          stderr: stderr.finish() || truncate(error.message, maxOutputChars),
           code: null,
           durationMs: Date.now() - startedAt,
           timedOut,
@@ -137,8 +118,8 @@ export class LocalExecutor implements CommandExecutor {
         finish({
           ok: normalizedCode === 0,
           command,
-          stdout: this.formatBoundedOutput(stdout, stdoutLength),
-          stderr: this.formatBoundedOutput(stderr, stderrLength),
+          stdout: stdout.finish(),
+          stderr: stderr.finish(),
           code: normalizedCode,
           durationMs: Date.now() - startedAt,
           timedOut: false,
@@ -169,13 +150,6 @@ export class LocalExecutor implements CommandExecutor {
     } catch (error) {
       return (error as NodeJS.ErrnoException).code !== "ESRCH";
     }
-  }
-
-  private formatBoundedOutput(buffer: string, totalLength: number): string {
-    if (totalLength <= buffer.length) {
-      return buffer;
-    }
-    return `${buffer}\n...[truncated ${totalLength - buffer.length} chars]`;
   }
 
   public async execWithSudoFallback(command: string, options: ExecOptions = {}): Promise<RemoteCommandResult> {

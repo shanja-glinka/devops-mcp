@@ -41,6 +41,9 @@ jobs:
       - name: Type-check, test, and build
         run: npm run check
 
+      - name: Verify the synthetic log benchmark
+        run: npm run benchmark:logs -- --verify
+
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
 
@@ -68,7 +71,8 @@ jobs:
           package_file="$(node -e "const fs = require('node:fs'); const result = JSON.parse(fs.readFileSync('pack.json', 'utf8')); process.stdout.write(result[0].filename);")"
           sbom_file="${package_file%.tgz}.sbom.cdx.json"
           npm sbom --omit=dev --sbom-format=cyclonedx > "$sbom_file"
-          shasum -a 256 "$package_file" "$sbom_file" runtime-v*.tar.gz runtime.json update.mjs > SHA256SUMS
+          cp benchmarks/logs.json log-benchmark.json
+          shasum -a 256 "$package_file" "$sbom_file" runtime-v*.tar.gz runtime.json update.mjs log-benchmark.json > SHA256SUMS
           (cd scripts && shasum -a 256 install-release.sh) >> SHA256SUMS
           echo "package_file=$package_file" >> "$GITHUB_OUTPUT"
           echo "sbom_file=$sbom_file" >> "$GITHUB_OUTPUT"
@@ -86,6 +90,7 @@ jobs:
             ${{ steps.package.outputs.package_file }}
             ${{ steps.package.outputs.sbom_file }}
             SHA256SUMS
+            log-benchmark.json
             scripts/install-release.sh
             runtime-v*.tar.gz
             runtime.json
@@ -156,7 +161,7 @@ jobs:
             --draft \
             "$package_file" \
             "$sbom_file" \
-            SHA256SUMS \
+            SHA256SUMS log-benchmark.json \
             runtime-v*.tar.gz runtime.json update.mjs \
             scripts/install-release.sh
           gh release edit "$GITHUB_REF_NAME" \

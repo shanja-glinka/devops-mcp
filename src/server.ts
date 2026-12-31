@@ -2,6 +2,7 @@
 
 import { preparePrivateFile } from "../scripts/project-files.mjs";
 import { createServer, type Socket } from "node:net";
+import { logReadTool } from "./log-reader.js";
 import { terminalTool, instructions } from "./terminal.js";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -218,6 +219,7 @@ async function buildRuntime(workspaceRoot: string): Promise<RuntimeContext> {
 
 const toolDefinitions = [
   terminalTool,
+  logReadTool,
   ...OPERATION_TOOL_DEFINITIONS,
   ...ALERT_TOOL_DEFINITIONS,
   {
@@ -1697,10 +1699,14 @@ const toolDefinitions = [
   {
     name: "ops.run",
     description:
-      "Run a short remote shell script on a named stand over SSH. Combine inspection, edits and tests in one call. Each call starts a fresh shell. For interactive state use remote_terminal. Standard sessions support full shell syntax without an executable allowlist or script length limit. No confirm is needed. Explicit read-only/on-call sessions retain diagnostic-only behavior. See ops.exec for persistent asynchronous operations.",
+      "Run a short remote shell script on a named stand over SSH. Combine inspection, edits and tests in one call. Each call starts a fresh shell. For interactive state use remote_terminal. Standard sessions support full shell syntax without an executable allowlist or script length limit. No confirm is needed. Explicit read-only/on-call sessions retain diagnostic-only behavior. Filter large data on the stand or use logs.read. Synchronous output shows both ends when clipped. Use ops.exec to keep complete output.",
     inputSchema: {
       type: "object",
-      properties: COMMAND_PROPERTIES,
+      properties: {
+        ...COMMAND_PROPERTIES,
+        output_chars: { type: "integer", minimum: 4, maximum: 200000, description: "Synchronous preview budget per stream, excluding the gap marker." },
+        output_view: { type: "string", enum: ["head_tail", "head"], description: "Synchronous preview of long output. Default head_tail." },
+      },
       required: ["command"],
       additionalProperties: false,
     },
@@ -2113,6 +2119,7 @@ function renderDevopsGuideBlock(workspaceRoot: string): string {
     `- Security/malware: security.triage -> diagnostics.package_mirror_search -> diagnostics.package_install -> malware.scan`,
     `- Package analyzers: diagnostics.package_catalog -> diagnostics.package_mirror_search -> diagnostics.package_install`,
     `- Security: security.audit -> security.triage -> security.apply`,
+    `- For large logs, use logs.read on the stand with match or a bounded tail. Check scan coverage and page only when needed. Use ops.status compact=true with wait_ms and ops.output with next_offset. Use ops.cleanup only when saved output is disposable.`,
     `- Commands: ops.exec with cwd/env/stdin/user/sudo; ops.status by operation_id; ops.output with offset/length until eof. Save operation IDs: repeating an ID never launches again.`,
     ``,
     `# Coverage Matrix`,
@@ -3110,6 +3117,8 @@ async function serve(socket?: Socket) {
         return runtime.service.pm2Diagnose(args);
       case "load.diagnose":
         return runtime.service.loadDiagnose(args);
+      case "logs.read":
+        return runtime.service.logsRead(args);
       case "logs.collect":
         return runtime.service.logsCollect(args);
       case "security.triage":
@@ -3145,6 +3154,8 @@ async function serve(socket?: Socket) {
       case "files.stat":
       case "files.hash":
         return runtime.service.filesInspect(args);
+      case "ops.cleanup":
+        return runtime.service.opsCleanup(args);
       case "ops.cancel":
         return runtime.service.opsCancel(args);
       case "remote_terminal":

@@ -79,6 +79,7 @@ export const REMOTE_MUTATING_TOOLS: ReadonlySet<string> = new Set([
   "malware.scan",
   "remote_terminal",
   "ops.cancel",
+  "ops.cleanup",
   "ops.exec",
   "files.upload",
   "files.download",
@@ -114,6 +115,8 @@ export function safetyBlockReason(
   tool: string,
   args: Readonly<Record<string, unknown>> = {},
 ): string | null {
+  if (mode === "read-only" && tool === "logs.read")
+    return "Arbitrary log access is disabled in read-only mode. Use the approved diagnostics.";
   if (mode !== "read-only" || !isRemoteMutationRequest(tool, args)) {
     return null;
   }
@@ -135,6 +138,7 @@ export function oncallBlockReason(
   if (
     isRemoteMutationRequest(tool, args) ||
     [
+      "logs.read",
       "runbook.create",
       "tools.configure",
       "workspace.select",

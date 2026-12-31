@@ -116,6 +116,8 @@ const TOOL_PAYLOAD_FIELDS: Readonly<Record<string, ReadonlySet<string>>> = {
   "postgres.explain": new Set(["query"]),
   "mongo.find": new Set(["filter_json"]),
   "mongo.update": new Set(["filter_json", "update_json"]),
+  "logs.read": new Set(["path", "unit", "container", "match", "cursor", "since"]),
+  "ops.output": new Set(["match"]),
   "ops.exec": new Set(["command", "stdin", "env"]),
   "ops.run": new Set(["command", "stdin", "env"]),
   "ops.apply": new Set(["command", "stdin", "env"]),

@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "rows": 18000,
+  "preview_chars": 12000,
+  "fixture_sha256": "598a0aaf0c3df6b8f03a5282ae4318478001768738f3b7e8b73c7263fcfa1757",
+  "samples": {
+    "full_fixture": {
+      "bytes": 936000,
+      "visible_failures": [
+        2,
+        9000,
+        17999
+      ],
+      "o200k_base_tokens": 342000
+    },
+    "head": {
+      "bytes": 12028,
+      "visible_failures": [
+        2
+      ],
+      "o200k_base_tokens": 4393
+    },
+    "head_tail": {
+      "bytes": 12029,
+      "visible_failures": [
+        2,
+        17999
+      ],
+      "o200k_base_tokens": 4394
+    },
+    "target_search": {
+      "bytes": 156,
+      "visible_failures": [
+        2,
+        9000,
+        17999
+      ],
+      "o200k_base_tokens": 57
+    }
+  },
+  "status_stdout_bytes": {
+    "default": 12000,
+    "compact": 0
+  }
+}

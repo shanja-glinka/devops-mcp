@@ -1,6 +1,6 @@
 {
   "name": "devops-mcp",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Remote computer access for AI agents over SSH with persistent terminals, jobs and verified file transfer",
   "private": true,
   "type": "module",
@@ -38,7 +38,8 @@
     "dev": "tsx src/index.ts",
     "benchmark": "node scripts/benchmark.mjs",
     "build:relay": "bash scripts/build-relay.sh",
-    "runtime": "node scripts/runtime.mjs"
+    "runtime": "node scripts/runtime.mjs",
+    "benchmark:logs": "node scripts/benchmark-logs.mjs"
   },
   "homepage": "https://github.com/shanja-glinka/devops-mcp#readme",
   "repository": {

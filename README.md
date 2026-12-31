@@ -33,6 +33,14 @@ Controller                                 Remote computer
 
 For a short task such as “Run the tests and show the Git diff on build”, a single `ops.run` call can run both commands. For a build that may take hours use `ops.exec`. Keep the operation ID for `ops.status`, `ops.output` and `ops.cancel`.
 
+## Find a failure without loading the entire log
+
+> On build, count lines containing FAIL in the test log. Show the matching lines and check whether the scan covered the whole file.
+
+In a reproducible 18,000-line fixture, a head-only command preview showed one of three failures in 4,393 output tokens. A single `logs.read` search returned all three in **57 output tokens**. A compact job status check skipped 12,000 bytes of repeated stdout.
+
+These measurements cover returned text on synthetic data. Actual model usage depends on the client and workload. [Inspect the evidence and reproduce it locally](benchmarks/README.md) · [Raw numbers](benchmarks/logs.json)
+
 ## Quick start
 
 Run these commands **on the controller** in the project where the agent works. Use Node.js 24, Git, curl and tar. The target needs an SSH account and a Unix shell. Python 3 with PTY support and writable temporary storage enable terminals and jobs. DevOps MCP installs no packages, agent CLI or permanent daemon on the target.
@@ -49,7 +57,7 @@ less "$updater"
 node "$updater" --check
 ```
 
-`--check` prints the release, commit, SHA-256 and update status. Review the updater and verify its digest before executing it. For an independently approved archive use `--version v1.0.0 --sha256 HEX` before `--init`.
+`--check` prints the release, commit, SHA-256 and update status. Review the updater and verify its digest before executing it. For an independently approved archive use `--version v1.1.0 --sha256 HEX` before `--init`.
 
 ### 2. Connect an existing SSH host
 
